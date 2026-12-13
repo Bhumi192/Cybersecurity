@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Error — NEXUS Security{% endblock %}
+{% block topbar_title %}Error{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ERROR</p>
+        <h1>Something went wrong</h1>
+    </div>
+</section>
+
+<section class="card">
+    <div class="notice notice-error" role="alert">
+        {{ message or "An unexpected error occurred." }}
+    </div>
+    <div class="card-actions" style="margin-top: 20px">
+        <a class="btn btn-outline" href="{{ url_for('home') }}">← Back to Dashboard</a>
+    </div>
+</section>
+{% endblock %}

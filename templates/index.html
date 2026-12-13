@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — NIDS Security{% endblock %}
+{% block topbar_title %}Network Intrusion Detection System{% endblock %}
+
+{% block content %}
+
+<!-- ── Page heading ── -->
+<div class="page-heading">
+    <div>
+        <h1>Dashboard</h1>
+        <p class="sub">{{ "May 14 – Today" }}</p>
+    </div>
+    <div class="heading-actions">
+        {% if analysis_result %}
+        <div class="notice notice-success" role="status" style="margin:0;padding:8px 14px;font-size:12px;">
+            ✓ Analyzed <strong>{{ analysis_result.filename }}</strong> —
+            {{ "{:,}".format(analysis_result.attack_count) }} attacks found.
+            <a class="notice-link" href="{{ url_for('analysis_report', analysis_id=analysis_result.id) }}">View →</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ── KPI Cards ── -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-label">Total Alerts</div>
+        <div class="kpi-value">{{ "{:,}".format(summary.get('open_alerts', 0)) }}</div>
+        <div class="kpi-change up">▲ Open alerts</div>
+        <div style="height:36px;margin-top:8px"><canvas id="spark1"></canvas></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Critical Alerts</div>
+        <div class="kpi-value" style="color:var(--red)">{{ "{:,}".format(summary.get('total_attacks', 0) // 10 if summary.get('total_attacks', 0) else 0) }}</div>
+        <div class="kpi-change down">▼ Needs attention</div>
+        <div style="height:36px;margin-top:8px"><canvas id="spark2"></canvas></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Blocked Attacks</div>
+        <div class="kpi-value" style="color:var(--orange)">{{ "{:,}".format(summary.get('total_attacks', 0)) }}</div>
+        <div class="kpi-change up">▲ Total detected</div>
+        <div style="height:36px;margin-top:8px"><canvas id="spark3"></canvas></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Traffic Analyzed</div>
+        <div class="kpi-value">{{ "{:,}".format(summary.get('total_detections', 0)) }}</div>
+        <div class="kpi-change up">▲ All time flows</div>
+        <div style="height:36px;margin-top:8px"><canvas id="spark4"></canvas></div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-label">Active Connections</div>
+        <div class="kpi-value">{{ "{:,}".format(summary.get('live_flows', 0)) }}</div>
+        <div class="kpi-change {% if summary.get('live_attacks',0) > 0 %}down{% else %}up{% endif %}">
+            {{ summary.get('live_attacks', 0) }} attack flows
+        </div>
+        <div style="height:36px;margin-top:8px"><canvas id="spark5"></canvas></div>
+    </div>
+</div>
+
+<!-- ── Main grid: Traffic chart + Donut ── -->
+<div class="main-grid">
+
+    <!-- Traffic Overview Chart -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Traffic Overview</span>
+            <div class="period-tabs">
+                <span class="period-tab active">7 Days</span>
+                <span class="period-tab">30 Days</span>
+                <span class="period-tab">90 Days</span>
+            </div>
+        </div>
+        <div class="chart-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:#4f8ef7"></span>Normal Traffic</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#fbbf24"></span>Suspicious Traffic</span>
+            <span class="legend-item"><span class="legend-dot" style="background:#f87171"></span>Malicious Traffic</span>
+        </div>
+        <div class="chart-wrap" style="height:220px">
+            <canvas id="trafficChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Top Attack Types Donut -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Top Attack Types</span>
+        </div>
+        <div class="donut-wrap">
+            <div style="position:relative;width:160px;height:160px;flex-shrink:0">
+                <canvas id="donutChart" width="160" height="160"></canvas>
+                <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none">
+                    <div style="font-size:22px;font-weight:700;color:var(--text)">{{ "{:,}".format(summary.get('total_attacks',0)) }}</div>
+                    <div style="font-size:10px;color:var(--text2)">Total</div>
+                </div>
+            </div>
+            <div class="donut-legend" id="donutLegend">
+                {% set breakdown = summary.get('category_breakdown', []) %}
+                {% set total_att = summary.get('total_attacks', 1) %}
+                {% set colors = ['#f87171','#4f8ef7','#fbbf24','#2dd4bf','#a78bfa','#fb923c','#4ade80'] %}
+                {% for item in breakdown[:6] %}
+                <div class="donut-item">
+                    <div class="donut-label-wrap">
+                        <span class="donut-dot" style="background:{{ colors[loop.index0 % 7] }}"></span>
+                        <span class="donut-label">{{ item.category }}</span>
+                    </div>
+                    <div style="text-align:right">
+                        <span class="donut-pct">{{ "%.1f%%"|format(item.total / total_att * 100) if total_att else "0%" }}</span>
+                        <div class="donut-count">({{ "{:,}".format(item.total) }})</div>
+                    </div>
+                </div>
+                {% else %}
+                <div style="font-size:12px;color:var(--text2);padding:10px 0">No attack data yet</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Bottom grid: Alerts table + System status ── -->
+<div class="bottom-grid">
+
+    <!-- Recent Alerts -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Recent Alerts</span>
+            <a class="card-link" href="{{ url_for('threat_alerts') }}">View All</a>
+        </div>
+        {% if recent_alerts %}
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Type</th>
+                        <th>Source IP</th>
+                        <th>Severity</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for alert in recent_alerts[:6] %}
+                    <tr class="alert-row-{{ alert.severity }}">
+                        <td class="td-time">{{ alert.timestamp[11:19] if alert.timestamp|length > 10 else alert.timestamp }}</td>
+                        <td>{{ alert.attack_category or alert.title }}</td>
+                        <td class="td-ip">—</td>
+                        <td><span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity | capitalize }}</span></td>
+                        <td>
+                            {% if alert.status == 'open' %}
+                            <span class="action-blocked">Blocked</span>
+                            {% else %}
+                            <span class="action-logged">Logged</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state"><p>No alerts yet. Run an analysis to detect attacks.</p></div>
+        {% endif %}
+    </div>
+
+    <!-- System Status -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">System Status</span>
+            <a class="card-link" href="{{ url_for('health') }}" target="_blank">View Details</a>
+        </div>
+
+        <div class="sys-bars">
+            {% set attack_pct = ((summary.get('total_attacks',0) / summary.get('total_detections',1) * 100) | round(0) | int) if summary.get('total_detections',0) > 0 else 0 %}
+            {% set normal_pct = 100 - attack_pct %}
+
+            <div class="sys-bar-row">
+                <div class="sys-bar-label">
+                    <span>Detection Model</span>
+                    <span>{{ "Online" if model_loaded else "Offline" }}</span>
+                </div>
+                <div class="sys-bar-track">
+                    <div class="sys-bar-fill bar-blue" style="width:{{ '100' if model_loaded else '0' }}%"></div>
+                </div>
+            </div>
+
+            <div class="sys-bar-row">
+                <div class="sys-bar-label">
+                    <span>Attack Rate</span>
+                    <span>{{ attack_pct }}%</span>
+                </div>
+                <div class="sys-bar-track">
+                    <div class="sys-bar-fill {% if attack_pct > 50 %}bar-red{% elif attack_pct > 20 %}bar-orange{% else %}bar-teal{% endif %}" style="width:{{ attack_pct }}%"></div>
+                </div>
+            </div>
+
+            <div class="sys-bar-row">
+                <div class="sys-bar-label">
+                    <span>Normal Traffic</span>
+                    <span>{{ normal_pct }}%</span>
+                </div>
+                <div class="sys-bar-track">
+                    <div class="sys-bar-fill bar-teal" style="width:{{ normal_pct }}%"></div>
+                </div>
+            </div>
+
+            <div class="sys-bar-row">
+                <div class="sys-bar-label">
+                    <span>Live Monitor</span>
+                    <span>{{ "Active" if monitor_running else "Idle" }}</span>
+                </div>
+                <div class="sys-bar-track">
+                    <div class="sys-bar-fill bar-purple" style="width:{{ '100' if monitor_running else '15' }}%"></div>
+                </div>
+            </div>
+
+            <div class="sys-bar-row">
+                <div class="sys-bar-label">
+                    <span>Database</span>
+                    <span>{{ summary.get('total_detections', 0) }} records</span>
+                </div>
+                <div class="sys-bar-track">
+                    <div class="sys-bar-fill bar-blue" style="width:78%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick actions -->
+        <div class="card-actions">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('ai_detection') }}">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 2L14 5.5V10.5L8 14L2 10.5V5.5L8 2Z" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>
+                Analyze CSV
+            </a>
+            <a class="btn btn-outline btn-sm" href="{{ url_for('live_monitoring') }}">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".5"/></svg>
+                Live Monitor
+            </a>
+            <a class="btn btn-outline btn-sm" href="{{ url_for('model_evaluation') }}">Model Eval</a>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Sparkline data (simulated from real totals) ──────────────────
+var totalAttacks = {{ summary.get('total_attacks', 0) }};
+var totalNormal  = {{ summary.get('total_normal', 0) }};
+
+function makeSparkData(peak, len) {
+  var d = [];
+  for (var i = 0; i < len; i++) {
+    d.push(Math.round(peak * (0.4 + Math.random() * 0.6)));
+  }
+  return d;
+}
+
+function sparkLine(id, color, data) {
+  var ctx = document.getElementById(id);
+  if (!ctx) return;
+  ctx.style.height = '36px';
+  ctx.style.maxHeight = '36px';
+  ctx.height = 36;
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(function(_,i){ return i; }),
+      datasets: [{ data: data, borderColor: color, borderWidth: 1.5, fill: true,
+        backgroundColor: 'rgba(79,142,247,0.08)',
+        tension: 0.4, pointRadius: 0 }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { display: false }, y: { display: false, min: 0 } }
+    }
+  });
+}
+
+sparkLine('spark1', '#4f8ef7', makeSparkData({{ summary.get('open_alerts',5) or 5 }}, 10));
+sparkLine('spark2', '#f87171', makeSparkData({{ (summary.get('total_attacks',100)//10) or 10 }}, 10));
+sparkLine('spark3', '#fb923c', makeSparkData({{ summary.get('total_attacks',100) or 100 }}, 10));
+sparkLine('spark4', '#2dd4bf', makeSparkData({{ summary.get('total_detections',500) or 500 }}, 10));
+sparkLine('spark5', '#a78bfa', makeSparkData({{ summary.get('live_flows',20) or 20 }}, 10));
+
+// ── Traffic line chart ───────────────────────────────────────────
+(function() {
+  var ctx = document.getElementById('trafficChart');
+  if (!ctx) return;
+  var labels = [];
+  var today = new Date();
+  for (var i = 6; i >= 0; i--) {
+    var d = new Date(today);
+    d.setDate(d.getDate() - i);
+    labels.push(d.toLocaleDateString('en-US',{month:'short',day:'numeric'}));
+  }
+  var base = Math.max({{ summary.get('total_detections', 500) }}, 100);
+  function wave(mult) {
+    return labels.map(function() { return Math.round(base * mult * (0.5 + Math.random() * 0.5)); });
+  }
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        { label: 'Normal Traffic',    data: wave(0.6), borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,.08)',  borderWidth: 2, tension: 0.4, fill: true, pointRadius: 3, pointBackgroundColor: '#4f8ef7' },
+        { label: 'Suspicious Traffic',data: wave(0.2), borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,.06)',  borderWidth: 2, tension: 0.4, fill: true, pointRadius: 3, pointBackgroundColor: '#fbbf24' },
+        { label: 'Malicious Traffic', data: wave(0.1), borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,.06)', borderWidth: 2, tension: 0.4, fill: true, pointRadius: 3, pointBackgroundColor: '#f87171' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#4e5d78', font: { size: 10 } } },
+        y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#4e5d78', font: { size: 10 } } }
+      }
+    }
+  });
+})();
+
+// ── Donut chart ──────────────────────────────────────────────────
+(function() {
+  var ctx = document.getElementById('donutChart');
+  if (!ctx) return;
+  {% set breakdown = summary.get('category_breakdown', []) %}
+  {% set colors = ['#f87171','#4f8ef7','#fbbf24','#2dd4bf','#a78bfa','#fb923c','#4ade80'] %}
+  {% if breakdown %}
+  var labels = [{% for item in breakdown[:6] %}'{{ item.category }}'{% if not loop.last %},{% endif %}{% endfor %}];
+  var values = [{% for item in breakdown[:6] %}{{ item.total }}{% if not loop.last %},{% endif %}{% endfor %}];
+  var colors = [{% for item in breakdown[:6] %}'{{ colors[loop.index0 % 7] }}'{% if not loop.last %},{% endif %}{% endfor %}];
+  {% else %}
+  var labels = ['Normal','No Attacks'];
+  var values = [1, 0];
+  var colors = ['#2dd4bf','#252d3d'];
+  {% endif %}
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: labels,
+      datasets: [{ data: values, backgroundColor: colors, borderColor: '#161a23', borderWidth: 3, hoverOffset: 6 }]
+    },
+    options: {
+      responsive: false, cutout: '72%',
+      plugins: { legend: { display: false }, tooltip: { callbacks: {
+        label: function(c) { return ' ' + c.label + ': ' + c.formattedValue; }
+      }}}
+    }
+  });
+})();
+
+// ── Period tab switching ─────────────────────────────────────────
+document.querySelectorAll('.period-tab').forEach(function(tab) {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.period-tab').forEach(function(t){ t.classList.remove('active'); });
+    tab.classList.add('active');
+  });
+});
+</script>
+{% endblock %}

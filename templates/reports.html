@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Reports — NEXUS Security{% endblock %}
+{% block topbar_title %}Security Reports{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">SECURITY REPORTING</p>
+        <h1>Reports</h1>
+        <p class="intro">Generate and download security summary and per-analysis reports.</p>
+    </div>
+</section>
+
+<!-- Generate controls -->
+<div class="two-col-grid">
+    <section class="card" aria-labelledby="gen-summary-title">
+        <div class="card-header">
+            <p class="eyebrow">GENERATE REPORT</p>
+            <h2 id="gen-summary-title">Security Summary</h2>
+        </div>
+        <p class="card-desc">
+            Creates a full summary covering total detections, attack breakdowns,
+            open alerts, and live-capture statistics.
+        </p>
+        <form action="{{ url_for('generate_report') }}" method="post">
+            <input type="hidden" name="report_type" value="summary">
+            <button class="btn btn-primary" type="submit">Generate Summary Report</button>
+        </form>
+    </section>
+
+    <section class="card" aria-labelledby="gen-analysis-title">
+        <div class="card-header">
+            <p class="eyebrow">PER-ANALYSIS REPORT</p>
+            <h2 id="gen-analysis-title">Analysis Report</h2>
+        </div>
+        <p class="card-desc">
+            Generates a detailed report for one specific CSV analysis run including
+            metrics and category breakdowns.
+        </p>
+        <form action="{{ url_for('generate_report') }}" method="post" class="inline-row">
+            <input type="hidden" name="report_type" value="analysis">
+            <input type="number" name="session_id" class="form-input-sm" placeholder="Analysis ID" min="1" required>
+            <button class="btn btn-primary" type="submit">Generate</button>
+        </form>
+    </section>
+</div>
+
+<!-- Report history -->
+<section class="card" aria-labelledby="report-hist-title">
+    <div class="card-header">
+        <p class="eyebrow">REPORT HISTORY</p>
+        <h2 id="report-hist-title">Generated Reports</h2>
+        <span class="card-badge">{{ report_list | length }}</span>
+    </div>
+
+    {% if report_list %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Generated</th>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>By</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in report_list %}
+                <tr>
+                    <td class="td-id">#{{ r.id }}</td>
+                    <td>{{ r.timestamp }}</td>
+                    <td class="td-file">{{ r.title }}</td>
+                    <td><span class="cat-tag">{{ r.report_type }}</span></td>
+                    <td>{{ r.generated_by }}</td>
+                    <td class="td-actions">
+                        <a class="btn-xs btn-outline" href="{{ url_for('view_report', report_id=r.id) }}">View</a>
+                        <a class="btn-xs btn-outline" href="{{ url_for('export_report_json', report_id=r.id) }}">JSON</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No reports generated yet. Use the controls above to create your first report.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

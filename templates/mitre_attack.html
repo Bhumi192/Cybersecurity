@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block title %}MITRE ATT&CK T1046 — NIDS Security{% endblock %}
+{% block topbar_title %}MITRE ATT&CK — Network Service Discovery{% endblock %}
+
+{% block content %}
+
+<!-- ── Page heading ── -->
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">MITRE ATT&CK / TA0007 DISCOVERY</p>
+        <h1>T1046 — Network Service Discovery</h1>
+        <p class="intro">{{ technique_info.description }}</p>
+    </div>
+    <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+        <span class="mitre-tid-badge">T1046</span>
+        <span class="mitre-tactic-badge">TA0007 Discovery</span>
+        <a class="btn btn-outline btn-sm" href="{{ technique_info.url }}" target="_blank" rel="noopener">
+            ATT&amp;CK Reference ↗
+        </a>
+    </div>
+</div>
+
+<!-- ── KPI cards ── -->
+<div class="stats-grid four-col">
+    <article class="stat-card" style="border-top:2px solid var(--purple)">
+        <p class="stat-label">Total Detections</p>
+        <p class="stat-value" style="color:var(--purple)">{{ t1046_summary.get('total_events', 0) }}</p>
+        <p class="stat-note">T1046 events recorded</p>
+    </article>
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Open Alerts</p>
+        <p class="stat-value text-attack">{{ t1046_summary.get('open_alerts', 0) }}</p>
+        <p class="stat-note">Requires investigation</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Unique Source IPs</p>
+        <p class="stat-value">{{ t1046_summary.get('unique_src_ips', 0) }}</p>
+        <p class="stat-note">Distinct scanning sources</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Hybrid AI Status</p>
+        <p class="stat-value" style="font-size:18px">
+            {% if hybrid_status.get('rf_loaded') and hybrid_status.get('if_loaded') %}
+                <span style="color:var(--teal)">RF + IF</span>
+            {% elif hybrid_status.get('rf_loaded') %}
+                <span style="color:var(--blue)">RF only</span>
+            {% else %}
+                <span style="color:var(--red)">Not loaded</span>
+            {% endif %}
+        </p>
+        <p class="stat-note">
+            RF: {{ "✓" if hybrid_status.get('rf_loaded') else "✗" }} &nbsp;
+            IF: {{ "✓" if hybrid_status.get('if_loaded') else "✗ (run train_isolation_forest.py)" }}
+        </p>
+    </article>
+</div>
+
+<div class="two-col-grid">
+
+    <!-- Detection breakdown by type -->
+    <div class="card">
+        <div class="card-header">
+            <p class="eyebrow">DETECTION BREAKDOWN</p>
+            <h2>By Detection Type</h2>
+        </div>
+        {% set by_type = t1046_summary.get('by_type', {}) %}
+        {% if by_type %}
+        <div class="category-chart" style="padding:8px 0 4px">
+            {% set max_count = by_type.values() | max if by_type else 1 %}
+            {% for dtype, cnt in by_type.items() %}
+            <div class="cat-row">
+                <span class="cat-name">{{ dtype }}</span>
+                <div class="cat-bar-wrap">
+                    <div class="cat-bar" style="width:{{ (cnt / max_count * 100) | round(1) }}%;background:linear-gradient(90deg,#4a2a8a,var(--purple))"></div>
+                </div>
+                <span class="cat-count">{{ cnt }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state"><p>No T1046 detections recorded yet.</p></div>
+        {% endif %}
+
+        <div class="card-header" style="margin-top:20px;margin-bottom:12px">
+            <p class="eyebrow">BY SEVERITY</p>
+        </div>
+        {% set by_sev = t1046_summary.get('by_severity', {}) %}
+        {% if by_sev %}
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+            {% for sev, cnt in by_sev.items() %}
+            <div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid var(--border)">
+                <span class="sev-badge sev-{{ sev }}">{{ sev | upper }}</span>
+                <span style="font-size:18px;font-weight:700;color:var(--text)">{{ cnt }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state" style="border-top:none;padding:12px 0"><p>No severity data.</p></div>
+        {% endif %}
+    </div>
+
+    <!-- Technique info + detectors -->
+    <div class="card">
+        <div class="card-header">
+            <p class="eyebrow">ACTIVE DETECTORS</p>
+            <h2>Detection Coverage</h2>
+        </div>
+        <div class="mitre-detectors">
+            {% for d in technique_info.detectors %}
+            <div class="mitre-detector-card">
+                <div class="mitre-detector-name">{{ d.name }}</div>
+                <p class="mitre-detector-desc">{{ d.description }}</p>
+                <div class="mitre-thresholds">
+                    <span class="sev-badge sev-warning">Warning ≥ {{ d.thresholds.warning }}</span>
+                    <span class="sev-badge sev-high">High ≥ {{ d.thresholds.high }}</span>
+                    <span class="sev-badge sev-critical">Critical ≥ {{ d.thresholds.critical }}</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="card-header" style="margin-top:20px;margin-bottom:12px">
+            <p class="eyebrow">DATA SOURCES</p>
+        </div>
+        <ul style="list-style:none;display:grid;gap:6px">
+            {% for src in technique_info.data_sources %}
+            <li style="font-size:13px;color:var(--text2);padding:7px 12px;background:rgba(255,255,255,.025);border-radius:6px;border:1px solid var(--border)">
+                📂 {{ src }}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+</div>
+
+<!-- ── Manual scan trigger ── -->
+<div class="card" style="margin-bottom:20px">
+    <div class="card-header">
+        <p class="eyebrow">ON-DEMAND SCAN</p>
+        <h2>Run T1046 Detection Now</h2>
+    </div>
+    <p class="card-desc">
+        Analyses recent live capture data for port scanning, host discovery, and high connection
+        frequency patterns. This performs no active scanning and sends no packets.
+    </p>
+    <form id="scan-form" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <label class="form-label" style="margin:0" for="window-sec">Time window (seconds)</label>
+        <input id="window-sec" name="window_seconds" type="number" value="60"
+               min="10" max="3600" class="form-input-sm">
+        <button type="submit" class="btn btn-primary" id="scan-btn">
+            🔍 Run Detection
+        </button>
+    </form>
+    <div id="scan-result" class="notice" style="display:none;margin-top:12px"></div>
+</div>
+
+<!-- ── Recent events table ── -->
+<div class="card">
+    <div class="card-header">
+        <p class="eyebrow">DETECTION LOG</p>
+        <h2>Recent T1046 Events</h2>
+        <span class="card-badge">{{ recent_events | length }}</span>
+        <a class="card-link" href="{{ url_for('threat_alerts', status='open') }}">View Alerts →</a>
+    </div>
+    {% if recent_events %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Detection Type</th>
+                    <th>Source IP</th>
+                    <th>Connections</th>
+                    <th>Protocol</th>
+                    <th>Severity</th>
+                    <th>Evidence</th>
+                    <th>Alert</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in recent_events %}
+                <tr>
+                    <td class="td-time">{{ e.timestamp[:16].replace('T',' ') }}</td>
+                    <td>
+                        <span class="mitre-type-badge mitre-type-{{ e.detection_type | lower }}">
+                            {{ e.detection_type }}
+                        </span>
+                    </td>
+                    <td class="td-ip">{{ e.src_ip }}</td>
+                    <td style="font-variant-numeric:tabular-nums;font-weight:600">{{ e.connection_count }}</td>
+                    <td>
+                        {% if e.protocol %}
+                        <span class="proto-pill {{ e.protocol | lower }}">{{ e.protocol }}</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td><span class="sev-badge sev-{{ e.severity }}">{{ e.severity | upper }}</span></td>
+                    <td class="mitre-evidence-cell">
+                        <span title="{{ e.evidence_summary }}">
+                            {{ (e.evidence_summary or '')[:70] }}{% if (e.evidence_summary or '') | length > 70 %}…{% endif %}
+                        </span>
+                    </td>
+                    <td>
+                        {% if e.alert_id %}
+                        <a class="small-link" href="{{ url_for('threat_alerts') }}#alert-{{ e.alert_id }}">
+                            #{{ e.alert_id }}
+                        </a>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No T1046 events recorded yet.</p>
+        <p style="font-size:12px;color:var(--text3)">
+            Start live monitoring and click "Run Detection" above to populate this table.
+        </p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ── Top scanning sources ── -->
+{% if top_sources %}
+<div class="card" style="margin-bottom:20px">
+    <div class="card-header">
+        <p class="eyebrow">THREAT INTELLIGENCE</p>
+        <h2>Top Scanning Sources</h2>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Source IP</th><th>Total Events</th><th>Detection Types</th><th>Last Seen</th></tr>
+            </thead>
+            <tbody>
+                {% for s in top_sources %}
+                <tr>
+                    <td class="td-ip">{{ s.src_ip }}</td>
+                    <td style="font-weight:700;color:var(--text)">{{ s.total_events }}</td>
+                    <td>
+                        {% for t in (s.types or '').split(',') %}
+                        <span class="mitre-type-badge mitre-type-{{ t.strip() | lower }}">{{ t.strip() }}</span>
+                        {% endfor %}
+                    </td>
+                    <td class="td-time">{{ (s.last_seen or '')[:16].replace('T',' ') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<!-- ── Mitigations + FP notes ── -->
+<div class="two-col-grid">
+    <div class="card">
+        <div class="card-header">
+            <p class="eyebrow">MITIGATIONS</p>
+            <h2>Recommended Defences</h2>
+        </div>
+        <ul style="list-style:none;display:grid;gap:8px;padding:4px 0">
+            {% for m in technique_info.mitigations %}
+            <li style="display:flex;gap:10px;font-size:13px;color:var(--text2);line-height:1.6">
+                <span style="color:var(--teal);flex-shrink:0">🛡</span>{{ m }}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <p class="eyebrow">FALSE POSITIVE GUIDANCE</p>
+            <h2>When to Dismiss</h2>
+        </div>
+        <p style="font-size:13px;color:var(--text2);line-height:1.7;padding:4px 0">
+            {{ technique_info.false_positive_notes }}
+        </p>
+        <div class="card-actions">
+            <a class="btn btn-outline btn-sm" href="{{ url_for('threat_alerts', status='open') }}">
+                Review Open Alerts →
+            </a>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('scan-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var btn    = document.getElementById('scan-btn');
+    var result = document.getElementById('scan-result');
+    var window_sec = document.getElementById('window-sec').value;
+
+    btn.disabled   = true;
+    btn.textContent = '⏳ Scanning…';
+    result.style.display = 'none';
+
+    var body = new URLSearchParams();
+    body.set('window_seconds', window_sec);
+
+    fetch('/mitre-attack/scan', { method: 'POST', body: body })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            btn.disabled    = false;
+            btn.textContent = '🔍 Run Detection';
+            result.style.display = '';
+            if (data.ok) {
+                result.className = 'notice notice-success';
+                result.textContent = data.new_findings === 0
+                    ? 'Scan complete — no new T1046 events detected in the last ' + window_sec + 's.'
+                    : 'Scan complete — ' + data.new_findings + ' new T1046 event(s) detected and saved. Reload to see them.';
+            } else {
+                result.className = 'notice notice-error';
+                result.textContent = 'Scan failed: ' + (data.error || 'unknown error');
+            }
+        })
+        .catch(function(err) {
+            btn.disabled    = false;
+            btn.textContent = '🔍 Run Detection';
+            result.style.display = '';
+            result.className = 'notice notice-error';
+            result.textContent = 'Request failed: ' + err;
+        });
+});
+</script>
+{% endblock %}

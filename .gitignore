@@ -1,0 +1,14 @@
+@"
+.venv/
+venv/
+__pycache__/
+*.pyc
+dataset/
+*.pcap
+*.pcapng
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+"@ | Set-Content .gitignore

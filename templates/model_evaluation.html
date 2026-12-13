@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Model Evaluation — NEXUS Security{% endblock %}
+{% block topbar_title %}Model Evaluation{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ML PERFORMANCE</p>
+        <h1>Model Evaluation</h1>
+        <p class="intro">Accuracy, precision, recall, F1-score, confusion matrix, and feature importances from the trained model.</p>
+    </div>
+    <div class="model-badge {% if model_loaded %}is-ready{% else %}is-error{% endif %}">
+        <span class="badge-dot"></span>
+        {{ model_name if model_loaded else "MODEL OFFLINE" }}
+    </div>
+</section>
+
+{% if not model_loaded %}
+<div class="notice notice-error">
+    Model not loaded. Run <code>python train_model.py</code> to train and save a model first.
+    {% if model_error %}<br><small>{{ model_error }}</small>{% endif %}
+</div>
+{% endif %}
+
+{% if eval_results %}
+{% set combined = eval_results.get('combined_test_metrics', {}) %}
+{% set comparison = eval_results.get('model_comparison', {}) %}
+{% set cat_metrics = eval_results.get('combined_category_metrics', {}) %}
+
+<!-- Overall held-out test metrics -->
+<section class="card" aria-labelledby="eval-overall-title">
+    <div class="card-header">
+        <p class="eyebrow">HELD-OUT TEST RESULTS</p>
+        <h2 id="eval-overall-title">Overall Performance</h2>
+        <span class="card-badge">{{ "{:,}".format(combined.get('rows_tested', 0)) }} rows</span>
+    </div>
+    <p class="card-desc">
+        Evaluated on files not used during training or threshold tuning:
+        {% for f in eval_results.get('test_files', []) %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.
+    </p>
+    <div class="stats-grid four-col">
+        <article class="stat-card">
+            <p class="stat-label">Accuracy</p>
+            <p class="stat-value">{{ "%.2f%%"|format(combined.get('accuracy', 0) * 100) }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack Precision</p>
+            <p class="stat-value">{{ "%.2f%%"|format(combined.get('attack_precision', 0) * 100) }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack Recall</p>
+            <p class="stat-value">{{ "%.2f%%"|format(combined.get('attack_recall', 0) * 100) }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack F1</p>
+            <p class="stat-value">{{ "%.2f%%"|format(combined.get('attack_f1', 0) * 100) }}</p>
+        </article>
+    </div>
+    <div class="stats-grid two-col" style="margin-top:14px">
+        <article class="stat-card">
+            <p class="stat-label">False Positive Rate</p>
+            <p class="stat-value">{{ "%.2f%%"|format(combined.get('false_positive_rate', 0) * 100) }}</p>
+            <p class="stat-note">Normal flows wrongly flagged</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack Threshold</p>
+            <p class="stat-value">{{ "%.4f"|format(eval_results.get('validation_threshold', attack_threshold)) }}</p>
+            <p class="stat-note">Tuned on validation file</p>
+        </article>
+    </div>
+
+    <!-- Confusion matrix -->
+    {% set cm = combined.get('confusion_matrix', [[0,0],[0,0]]) %}
+    <h3 class="subsection-title">Confusion Matrix</h3>
+    <div class="confusion-wrap">
+        <table class="confusion-table">
+            <thead>
+                <tr><th>Actual \ Predicted</th><th class="col-attack">Attack</th><th class="col-normal">Normal</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th class="row-attack">Attack</th>
+                    <td class="cell-tp"><strong>{{ "{:,}".format(cm[1][1]) }}</strong><small>True Positives</small></td>
+                    <td class="cell-fn">{{ "{:,}".format(cm[1][0]) }}<small>False Negatives</small></td>
+                </tr>
+                <tr>
+                    <th class="row-normal">Normal</th>
+                    <td class="cell-fp">{{ "{:,}".format(cm[0][1]) }}<small>False Positives</small></td>
+                    <td class="cell-tn"><strong>{{ "{:,}".format(cm[0][0]) }}</strong><small>True Negatives</small></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="two-col-grid">
+    <!-- Per-file results -->
+    <section class="card" aria-labelledby="per-file-title">
+        <div class="card-header">
+            <p class="eyebrow">PER-FILE BREAKDOWN</p>
+            <h2 id="per-file-title">Test File Results</h2>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>File</th><th>Rows</th><th>Accuracy</th><th>Recall</th><th>F1</th></tr>
+                </thead>
+                <tbody>
+                    {% for fname, res in eval_results.get('test_results', {}).items() %}
+                    <tr>
+                        <td class="td-file">{{ fname }}</td>
+                        <td>{{ "{:,}".format(res.get('rows_tested', 0)) }}</td>
+                        <td>{{ "%.1f%%"|format(res.get('accuracy', 0) * 100) }}</td>
+                        <td>{{ "%.1f%%"|format(res.get('attack_recall', 0) * 100) }}</td>
+                        <td>{{ "%.1f%%"|format(res.get('attack_f1', 0) * 100) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Model comparison -->
+    <section class="card" aria-labelledby="model-cmp-title">
+        <div class="card-header">
+            <p class="eyebrow">MODEL COMPARISON</p>
+            <h2 id="model-cmp-title">Candidates Evaluated</h2>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Model</th><th>Threshold</th><th>Val F1</th><th>Val Recall</th></tr></thead>
+                <tbody>
+                    {% for mname, mdata in comparison.items() %}
+                    {% set vm = mdata.get('validation_metrics', {}) %}
+                    <tr class="{% if mname == eval_results.get('selected_model') %}row-selected{% endif %}">
+                        <td>
+                            {{ mname }}
+                            {% if mname == eval_results.get('selected_model') %}
+                            <span class="cat-tag" style="margin-left:6px">Selected</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ "%.4f"|format(mdata.get('threshold', 0)) }}</td>
+                        <td>{{ "%.2f%%"|format(vm.get('attack_f1', 0) * 100) }}</td>
+                        <td>{{ "%.2f%%"|format(vm.get('attack_recall', 0) * 100) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<!-- Per-category attack recall -->
+{% if cat_metrics %}
+<section class="card" aria-labelledby="cat-recall-title">
+    <div class="card-header">
+        <p class="eyebrow">ATTACK CATEGORY DETECTION</p>
+        <h2 id="cat-recall-title">Per-Category Recall</h2>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Category</th><th>Total Attacks</th><th>Detected</th><th>Missed</th><th>Recall</th></tr></thead>
+            <tbody>
+                {% for cat, stats in cat_metrics.items() %}
+                <tr>
+                    <td><span class="cat-tag">{{ cat }}</span></td>
+                    <td>{{ "{:,}".format(stats.total) }}</td>
+                    <td>{{ "{:,}".format(stats.detected) }}</td>
+                    <td>{{ "{:,}".format(stats.missed) }}</td>
+                    <td>
+                        <div class="mini-bar-wrap">
+                            <div class="mini-bar {% if stats.recall >= 0.8 %}bar-good{% elif stats.recall >= 0.5 %}bar-warn{% else %}bar-bad{% endif %}"
+                                 style="width: {{ (stats.recall * 100)|round(1) }}%"></div>
+                            <span>{{ "%.1f%%"|format(stats.recall * 100) }}</span>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% else %}
+<section class="card">
+    <div class="empty-state">
+        <p>No evaluation results found. Run <code>python train_model.py</code> to generate <code>models/evaluation_results.json</code>.</p>
+    </div>
+</section>
+{% endif %}
+
+<!-- Feature importances -->
+{% if top_features %}
+<section class="card" aria-labelledby="feat-eval-title">
+    <div class="card-header">
+        <p class="eyebrow">MODEL EXPLAINABILITY</p>
+        <h2 id="feat-eval-title">Feature Importances (Top {{ top_features | length }})</h2>
+    </div>
+    <ol class="importance-list">
+        {% for f in top_features %}
+        <li>
+            <span class="importance-name">{{ f.name }}</span>
+            <span class="importance-track"><span class="importance-bar" style="width: {{ f.bar_width }}%"></span></span>
+            <span class="importance-value">{{ "%.5f"|format(f.importance) }}</span>
+        </li>
+        {% endfor %}
+    </ol>
+</section>
+{% endif %}
+
+<!-- Supported attack categories info -->
+{% if supported_categories %}
+<section class="card" aria-labelledby="cat-info-title">
+    <div class="card-header">
+        <p class="eyebrow">DETECTION SCOPE</p>
+        <h2 id="cat-info-title">Supported Attack Categories</h2>
+    </div>
+    <div class="category-tags" style="padding: 16px 0 8px">
+        {% for cat in supported_categories %}
+        <span class="cat-tag">{{ cat }}</span>
+        {% endfor %}
+    </div>
+    <p class="card-desc">
+        These categories are mapped from raw CIC-IDS2017 labels. The model performs binary
+        classification (Normal / Attack); categories are derived from the original label for
+        display and reporting purposes only.
+    </p>
+</section>
+{% endif %}
+{% endblock %}

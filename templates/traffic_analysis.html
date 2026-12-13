@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Traffic Analysis — NEXUS Security{% endblock %}
+{% block topbar_title %}Traffic Analysis{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">TRAFFIC STATISTICS</p>
+        <h1>Traffic Analysis</h1>
+        <p class="intro">Protocol distribution, attack categories, and historical traffic patterns.</p>
+    </div>
+</section>
+
+<!-- Overview stats -->
+<div class="stats-grid four-col">
+    <article class="stat-card">
+        <p class="stat-label">Total Flows (live)</p>
+        <p class="stat-value">{{ "{:,}".format(live_summary.get('total') or 0) }}</p>
+        <p class="stat-note">Last 60 minutes</p>
+    </article>
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Attack Flows</p>
+        <p class="stat-value text-attack">{{ "{:,}".format(live_summary.get('attacks') or 0) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Normal Flows</p>
+        <p class="stat-value">{{ "{:,}".format(live_summary.get('normal') or 0) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Total Detections (all)</p>
+        <p class="stat-value">{{ "{:,}".format(summary.get('total_detections') or 0) }}</p>
+        <p class="stat-note">CSV + live combined</p>
+    </article>
+</div>
+
+<div class="two-col-grid">
+    <!-- Protocol breakdown -->
+    <section class="card" aria-labelledby="proto-title">
+        <div class="card-header">
+            <p class="eyebrow">PROTOCOL DISTRIBUTION</p>
+            <h2 id="proto-title">Live Traffic by Protocol</h2>
+        </div>
+        {% if protocol_breakdown %}
+        <div class="proto-chart" id="proto-chart">
+            {% set proto_max = protocol_breakdown[0].cnt if protocol_breakdown else 1 %}
+            {% for proto in protocol_breakdown %}
+            <div class="proto-bar-row">
+                <span class="proto-label">{{ proto.protocol or "Other" }}</span>
+                <div class="proto-bar-track">
+                    <div class="proto-bar-fill proto-{{ (proto.protocol or 'other') | lower }}"
+                         style="width: {{ (proto.cnt / proto_max * 100)|round(1) }}%"></div>
+                </div>
+                <span class="proto-stat">{{ "{:,}".format(proto.cnt) }}</span>
+                <span class="proto-attack-count">{{ "{:,}".format(proto.attacks) }} attacks</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <p>No live traffic captured yet. Start the live monitor to see protocol data.</p>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- Attack category breakdown -->
+    <section class="card" aria-labelledby="cat-analysis-title">
+        <div class="card-header">
+            <p class="eyebrow">THREAT BREAKDOWN</p>
+            <h2 id="cat-analysis-title">Attacks by Category</h2>
+        </div>
+        {% if category_breakdown %}
+        <div class="category-chart">
+            {% set max_cat = category_breakdown[0].total if category_breakdown else 1 %}
+            {% for item in category_breakdown %}
+            <div class="cat-row">
+                <span class="cat-name">{{ item.category }}</span>
+                <div class="cat-bar-wrap">
+                    <div class="cat-bar" style="width: {{ (item.total / max_cat * 100)|round(1) }}%"></div>
+                </div>
+                <span class="cat-count">{{ "{:,}".format(item.total) }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state"><p>No attack category data available.</p></div>
+        {% endif %}
+    </section>
+</div>
+
+<!-- Traffic history table -->
+<section class="card" aria-labelledby="stats-hist-title">
+    <div class="card-header">
+        <p class="eyebrow">HISTORICAL SNAPSHOTS</p>
+        <h2 id="stats-hist-title">Traffic Statistics History</h2>
+    </div>
+    {% if stats_history %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Total Flows</th>
+                    <th>Attacks</th>
+                    <th>Normal</th>
+                    <th>TCP</th>
+                    <th>UDP</th>
+                    <th>ICMP</th>
+                    <th>Interface</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in stats_history %}
+                <tr>
+                    <td>{{ s.timestamp }}</td>
+                    <td>{{ "{:,}".format(s.total_flows) }}</td>
+                    <td><span class="badge badge-attack">{{ s.attack_flows }}</span></td>
+                    <td>{{ s.normal_flows }}</td>
+                    <td>{{ s.tcp_flows }}</td>
+                    <td>{{ s.udp_flows }}</td>
+                    <td>{{ s.icmp_flows }}</td>
+                    <td>{{ s.interface or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state"><p>No historical snapshots saved yet.</p></div>
+    {% endif %}
+</section>
+{% endblock %}

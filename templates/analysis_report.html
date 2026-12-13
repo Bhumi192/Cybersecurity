@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Analysis Report #{{ analysis.id }} — NEXUS Security{% endblock %}
+{% block topbar_title %}Analysis Report{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">EVALUATION REPORT</p>
+        <h1>{{ analysis.filename }}</h1>
+        <p class="intro">Analysis #{{ analysis.id }} &middot; {{ analysis.timestamp }}</p>
+    </div>
+    <a class="btn btn-outline" href="{{ url_for('export_analysis', analysis_id=analysis.id) }}">
+        ↓ Download CSV
+    </a>
+</section>
+
+<!-- Summary stats -->
+<div class="stats-grid four-col">
+    <article class="stat-card">
+        <p class="stat-label">Rows Predicted</p>
+        <p class="stat-value">{{ "{:,}".format(analysis.total_records) }}</p>
+    </article>
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Predicted Attacks</p>
+        <p class="stat-value text-attack">{{ "{:,}".format(analysis.attack_count) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Predicted Normal</p>
+        <p class="stat-value">{{ "{:,}".format(analysis.normal_count) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Attack Rate</p>
+        <p class="stat-value">
+            {% if analysis.total_records > 0 %}
+                {{ "%.1f%%"|format(analysis.attack_count / analysis.total_records * 100) }}
+            {% else %}—{% endif %}
+        </p>
+    </article>
+</div>
+
+<!-- Evaluation metrics (only if labeled rows exist) -->
+<section class="card" aria-labelledby="metrics-title">
+    <div class="card-header">
+        <p class="eyebrow">LABELLED ROWS: {{ "{:,}".format(metrics.labeled_count) }}</p>
+        <h2 id="metrics-title">Evaluation Metrics</h2>
+        <span class="card-badge">{{ "{:,}".format(metrics.unlabeled_count) }} unlabelled</span>
+    </div>
+    {% if metrics.labeled_count %}
+    <p class="card-desc">
+        Metrics compare predictions with the CSV's optional <code>Label</code> column,
+        mapped to Normal or Attack. Labels are used for evaluation only, not as model inputs.
+    </p>
+    <div class="stats-grid four-col">
+        <article class="stat-card">
+            <p class="stat-label">Accuracy</p>
+            <p class="stat-value">{{ "%.2f%%"|format(metrics.accuracy * 100) if metrics.accuracy is not none else "N/A" }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack Precision</p>
+            <p class="stat-value">{{ "%.2f%%"|format(metrics.precision * 100) if metrics.precision is not none else "N/A" }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">Attack Recall</p>
+            <p class="stat-value">{{ "%.2f%%"|format(metrics.recall * 100) if metrics.recall is not none else "N/A" }}</p>
+        </article>
+        <article class="stat-card">
+            <p class="stat-label">F1 Score</p>
+            <p class="stat-value">{{ "%.2f%%"|format(metrics.f1_score * 100) if metrics.f1_score is not none else "N/A" }}</p>
+        </article>
+    </div>
+
+    <h3 class="subsection-title">Confusion Matrix</h3>
+    <div class="confusion-wrap">
+        <table class="confusion-table">
+            <thead>
+                <tr>
+                    <th>Actual \ Predicted</th>
+                    <th class="col-attack">Attack</th>
+                    <th class="col-normal">Normal</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th class="row-attack">Attack</th>
+                    <td class="cell-tp">
+                        <strong>{{ "{:,}".format(metrics.confusion.true_attack) }}</strong>
+                        <small>True Positives</small>
+                    </td>
+                    <td class="cell-fn">
+                        {{ "{:,}".format(metrics.confusion.missed_attack) }}
+                        <small>False Negatives</small>
+                    </td>
+                </tr>
+                <tr>
+                    <th class="row-normal">Normal</th>
+                    <td class="cell-fp">
+                        {{ "{:,}".format(metrics.confusion.false_alarm) }}
+                        <small>False Positives</small>
+                    </td>
+                    <td class="cell-tn">
+                        <strong>{{ "{:,}".format(metrics.confusion.correct_normal) }}</strong>
+                        <small>True Negatives</small>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>This CSV had no <code>Label</code> column, so accuracy, precision, recall, F1,
+           and the confusion matrix cannot be calculated. Predictions are still downloadable below.</p>
+    </div>
+    {% endif %}
+</section>
+
+<!-- Attack category breakdown -->
+{% if categories %}
+<section class="card" aria-labelledby="cat-report-title">
+    <div class="card-header">
+        <p class="eyebrow">ATTACK BREAKDOWN</p>
+        <h2 id="cat-report-title">Attack Categories Detected</h2>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Category</th><th>Count</th><th>Share</th></tr></thead>
+            <tbody>
+                {% set cat_total = analysis.attack_count %}
+                {% for cat in categories %}
+                <tr>
+                    <td><span class="cat-tag">{{ cat.category }}</span></td>
+                    <td>{{ "{:,}".format(cat.total) }}</td>
+                    <td>
+                        {% if cat_total > 0 %}
+                        <div class="mini-bar-wrap">
+                            <div class="mini-bar" style="width: {{ (cat.total / cat_total * 100)|round(1) }}%"></div>
+                            <span>{{ "%.1f%%"|format(cat.total / cat_total * 100) }}</span>
+                        </div>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

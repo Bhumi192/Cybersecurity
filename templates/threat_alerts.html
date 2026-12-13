@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}Threat Alerts — NIDS Security{% endblock %}
+{% block topbar_title %}Threat Alerts{% endblock %}
+
+{% block content %}
+
+<!-- ── Page heading ── -->
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">SECURITY EVENTS</p>
+        <h1>Threat Alerts</h1>
+        <p class="intro">Review, investigate, and resolve detected attack alerts. Add analyst notes to track your findings.</p>
+    </div>
+</div>
+
+<!-- ── KPI cards ── -->
+<div class="stats-grid four-col">
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Open</p>
+        <p class="stat-value text-attack">{{ counts.get('open', 0) }}</p>
+        <p class="stat-note">Requires attention</p>
+    </article>
+    <article class="stat-card" style="border-top:2px solid var(--blue)">
+        <p class="stat-label">Investigating</p>
+        <p class="stat-value" style="color:var(--blue)">{{ counts.get('investigating', 0) }}</p>
+        <p class="stat-note">Analyst assigned</p>
+    </article>
+    <article class="stat-card" style="border-top:2px solid var(--teal)">
+        <p class="stat-label">Resolved</p>
+        <p class="stat-value" style="color:var(--teal)">{{ counts.get('resolved', 0) }}</p>
+        <p class="stat-note">Closed incidents</p>
+    </article>
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Critical</p>
+        <p class="stat-value text-attack">{{ counts.get('critical', 0) }}</p>
+        <p class="stat-note">High-impact alerts</p>
+    </article>
+</div>
+
+<!-- ── Filter bar ── -->
+<div class="filter-bar">
+    <span class="filter-label">Filter:</span>
+    <div class="filter-pills">
+        <a class="filter-pill {% if not status_filter %}active{% endif %}"
+           href="{{ url_for('threat_alerts') }}">All ({{ (counts.get('open',0) + counts.get('investigating',0) + counts.get('resolved',0)) }})</a>
+        <a class="filter-pill {% if status_filter == 'open' %}active{% endif %}"
+           href="{{ url_for('threat_alerts', status='open') }}">🔴 Open ({{ counts.get('open', 0) }})</a>
+        <a class="filter-pill {% if status_filter == 'investigating' %}active{% endif %}"
+           href="{{ url_for('threat_alerts', status='investigating') }}">🔵 Investigating ({{ counts.get('investigating', 0) }})</a>
+        <a class="filter-pill {% if status_filter == 'resolved' %}active{% endif %}"
+           href="{{ url_for('threat_alerts', status='resolved') }}">🟢 Resolved ({{ counts.get('resolved', 0) }})</a>
+    </div>
+    <span class="result-count">{{ alerts | length }} result{{ '' if alerts | length == 1 else 's' }}</span>
+</div>
+
+<!-- ── Alert table ── -->
+<section class="card" aria-labelledby="alerts-title">
+    <div class="card-header">
+        <p class="eyebrow">ALERT FEED</p>
+        <h2 id="alerts-title">
+            {% if status_filter %}{{ status_filter | capitalize }}{% else %}All{% endif %} Alerts
+        </h2>
+        <span class="card-badge">{{ alerts | length }}</span>
+    </div>
+
+    {% if alerts %}
+    <div class="alert-table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Detection Time</th>
+                    <th>Severity</th>
+                    <th>Attack Category</th>
+                    <th>Source IP</th>
+                    <th>Destination IP</th>
+                    <th>Source</th>
+                    <th>Status</th>
+                    <th>Analyst Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for alert in alerts %}
+                <!-- ── Main alert row ── -->
+                <tr class="alert-main-row alert-row-{{ alert.severity }}"
+                    data-alert-id="{{ alert.id }}"
+                    style="cursor:pointer"
+                    onclick="toggleDetail('{{ alert.id }}')">
+                    <td class="td-id">#{{ alert.id }}</td>
+                    <td class="td-time">
+                        <span title="{{ alert.timestamp }}">
+                            {{ alert.timestamp[:16].replace('T',' ') if alert.timestamp else '—' }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="sev-badge sev-{{ alert.severity }}">
+                            {{ alert.severity | upper }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if alert.attack_category %}
+                            <span class="cat-tag">{{ alert.attack_category }}</span>
+                        {% else %}
+                            <span style="color:var(--text3)">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="td-ip">{{ alert.src_ip or '—' }}</td>
+                    <td class="td-ip">{{ alert.dst_ip or '—' }}</td>
+                    <td>
+                        <span class="source-badge source-{{ alert.source }}">
+                            {{ alert.source | upper }}
+                        </span>
+                    </td>
+                    <td>
+                        <span class="status-pill status-{{ alert.status }}">
+                            {{ alert.status | capitalize }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if alert.status == 'investigating' and alert.investigating_at %}
+                            <span style="font-size:11px;color:var(--blue)">
+                                Since {{ alert.investigating_at[:16].replace('T',' ') }}
+                            </span>
+                        {% elif alert.status == 'resolved' and alert.resolved_at %}
+                            <span style="font-size:11px;color:var(--teal)">
+                                Resolved {{ alert.resolved_at[:16].replace('T',' ') }}
+                            </span>
+                        {% else %}
+                            <span style="color:var(--text3);font-size:11px">Unassigned</span>
+                        {% endif %}
+                    </td>
+                    <td class="td-actions" onclick="event.stopPropagation()">
+                        <!-- Open → Investigating -->
+                        {% if alert.status == 'open' %}
+                        <form action="{{ url_for('investigate_alert', alert_id=alert.id) }}" method="post" class="inline-form">
+                            <button class="action-btn action-btn-blue" type="submit" title="Start investigating">
+                                🔵 Investigate
+                            </button>
+                        </form>
+                        {% endif %}
+
+                        <!-- Open or Investigating → Resolved -->
+                        {% if alert.status in ['open', 'investigating'] %}
+                        <form action="{{ url_for('resolve_alert', alert_id=alert.id) }}" method="post" class="inline-form">
+                            <button class="action-btn action-btn-teal" type="submit" title="Mark as resolved">
+                                ✅ Resolve
+                            </button>
+                        </form>
+                        {% endif %}
+
+                        <!-- Resolved or Investigating → Reopen -->
+                        {% if alert.status in ['resolved', 'investigating'] %}
+                        <form action="{{ url_for('reopen_alert', alert_id=alert.id) }}" method="post" class="inline-form">
+                            <button class="action-btn action-btn-red" type="submit" title="Reopen alert">
+                                🔴 Reopen
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+
+                <!-- ── Expandable detail row ── -->
+                <tr class="alert-detail-row" id="detail-{{ alert.id }}" style="display:none">
+                    <td colspan="10" class="alert-detail-cell">
+                        <div class="alert-detail-box">
+
+                            <!-- Description / message -->
+                            <div class="detail-section">
+                                <p class="detail-section-label">📋 Alert Description</p>
+                                <p class="detail-text">
+                                    {{ alert.message or alert.title or 'No description available.' }}
+                                </p>
+                            </div>
+
+                            <!-- IP + timing info -->
+                            <div class="detail-meta-grid">
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Source IP</span>
+                                    <span class="detail-meta-val td-ip">{{ alert.src_ip or '—' }}</span>
+                                </div>
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Destination IP</span>
+                                    <span class="detail-meta-val td-ip">{{ alert.dst_ip or '—' }}</span>
+                                </div>
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Detection Time</span>
+                                    <span class="detail-meta-val">{{ alert.timestamp or '—' }}</span>
+                                </div>
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Attack Category</span>
+                                    <span class="detail-meta-val">
+                                        {% if alert.attack_category %}
+                                            <span class="cat-tag">{{ alert.attack_category }}</span>
+                                        {% else %}—{% endif %}
+                                    </span>
+                                </div>
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Severity</span>
+                                    <span class="detail-meta-val">
+                                        <span class="sev-badge sev-{{ alert.severity }}">{{ alert.severity | upper }}</span>
+                                    </span>
+                                </div>
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Data Source</span>
+                                    <span class="detail-meta-val">
+                                        <span class="source-badge source-{{ alert.source }}">{{ alert.source | upper }}</span>
+                                    </span>
+                                </div>
+                                {% if alert.investigating_at %}
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Investigation Started</span>
+                                    <span class="detail-meta-val">{{ alert.investigating_at }}</span>
+                                </div>
+                                {% endif %}
+                                {% if alert.resolved_at %}
+                                <div class="detail-meta-item">
+                                    <span class="detail-meta-label">Resolved At</span>
+                                    <span class="detail-meta-val" style="color:var(--teal)">{{ alert.resolved_at }}</span>
+                                </div>
+                                {% endif %}
+                            </div>
+
+                            <!-- Analyst notes editor -->
+                            <div class="detail-section notes-section">
+                                <p class="detail-section-label">📝 Analyst Notes</p>
+                                {% if alert.analyst_notes %}
+                                <div class="existing-notes">{{ alert.analyst_notes }}</div>
+                                {% endif %}
+                                <form action="{{ url_for('save_alert_notes', alert_id=alert.id) }}"
+                                      method="post" class="notes-form">
+                                    <textarea name="notes"
+                                              class="notes-textarea"
+                                              rows="3"
+                                              placeholder="Add investigation notes, findings, or remediation steps…">{{ alert.analyst_notes or '' }}</textarea>
+                                    <div class="notes-actions">
+                                        <button type="submit" class="btn btn-primary btn-sm">
+                                            💾 Save Notes
+                                        </button>
+                                        <span class="notes-hint">
+                                            Notes are saved per alert and persist across sessions.
+                                        </span>
+                                    </div>
+                                </form>
+                            </div>
+
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+    <div class="empty-state">
+        <p>
+            No alerts
+            {% if status_filter %}with status <strong>{{ status_filter }}</strong>{% endif %}
+            found.
+            {% if not status_filter %}
+            Run a CSV analysis or start live monitoring to generate alerts.
+            {% endif %}
+        </p>
+        <a class="btn btn-outline btn-sm" href="{{ url_for('ai_detection') }}">Run Analysis →</a>
+    </div>
+    {% endif %}
+</section>
+
+<!-- ── Legend ── -->
+<div class="card" style="padding:16px 22px">
+    <div class="card-header" style="margin-bottom:10px">
+        <p class="eyebrow">STATUS GUIDE</p>
+        <h2 style="font-size:14px">Alert Lifecycle</h2>
+    </div>
+    <div class="alert-lifecycle">
+        <div class="lifecycle-step">
+            <span class="status-pill status-open">Open</span>
+            <p>Newly detected. Requires analyst attention.</p>
+        </div>
+        <div class="lifecycle-arrow">→</div>
+        <div class="lifecycle-step">
+            <span class="status-pill status-investigating">Investigating</span>
+            <p>Analyst is actively reviewing the incident.</p>
+        </div>
+        <div class="lifecycle-arrow">→</div>
+        <div class="lifecycle-step">
+            <span class="status-pill status-resolved">Resolved</span>
+            <p>Incident closed. Resolution time recorded.</p>
+        </div>
+    </div>
+    <p style="font-size:11px;color:var(--text3);margin-top:10px">
+        Click any row to expand details, view IPs, and add analyst notes. Timestamps are recorded automatically at each status transition.
+    </p>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+/* Toggle the expandable detail row for an alert */
+function toggleDetail(alertId) {
+    var row = document.getElementById('detail-' + alertId);
+    if (!row) return;
+    var isOpen = row.style.display !== 'none';
+    row.style.display = isOpen ? 'none' : 'table-row';
+
+    /* Highlight the main row when expanded */
+    var mainRows = document.querySelectorAll('.alert-main-row');
+    mainRows.forEach(function(r) {
+        if (r.dataset.alertId === String(alertId)) {
+            r.classList.toggle('row-expanded', !isOpen);
+        }
+    });
+}
+</script>
+{% endblock %}

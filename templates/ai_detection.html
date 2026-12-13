@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}AI Detection — NEXUS Security{% endblock %}
+{% block topbar_title %}AI Traffic Detection{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ML CLASSIFICATION</p>
+        <h1>AI Traffic Detection</h1>
+        <p class="intro">Upload a CIC-IDS2017-style network-flow CSV. Each row is classified as Normal or Attack.</p>
+    </div>
+    <div class="model-badge {% if model_loaded %}is-ready{% else %}is-error{% endif %}">
+        <span class="badge-dot"></span>
+        {{ "MODEL ONLINE" if model_loaded else "MODEL OFFLINE" }}
+    </div>
+</section>
+
+{% if error %}
+<div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<!-- Upload card -->
+<div class="two-col-grid">
+    <section class="card" aria-labelledby="upload-title">
+        <div class="card-header">
+            <p class="eyebrow">UPLOAD &amp; CLASSIFY</p>
+            <h2 id="upload-title">Analyze a Traffic CSV</h2>
+        </div>
+        <p class="card-desc">
+            Upload a flow CSV containing the model's {{ model_loaded and "77" or "required" }} numeric features.
+            Maximum file size: {{ max_upload_mb }} MB. A <code>Label</code> column is optional — when present
+            it is stored for evaluation but not used as input to the model.
+        </p>
+        <form action="{{ url_for('analyze_traffic') }}" method="post" enctype="multipart/form-data" class="upload-form">
+            <div class="file-row">
+                <label class="file-label" for="traffic-file">CSV File</label>
+                <input id="traffic-file" name="traffic_file" type="file" accept=".csv,text/csv" required>
+            </div>
+            <button type="submit" class="btn btn-primary" {% if not model_loaded %}disabled{% endif %}>
+                ▶ Analyze Traffic
+            </button>
+        </form>
+        {% if supported_categories %}
+        <div class="info-box">
+            <p class="info-label">Detectable attack categories</p>
+            <div class="category-tags">
+                {% for cat in supported_categories %}
+                <span class="cat-tag">{{ cat }}</span>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="card" aria-labelledby="model-info-title">
+        <div class="card-header">
+            <p class="eyebrow">MODEL DETAILS</p>
+            <h2 id="model-info-title">{{ model_name }}</h2>
+        </div>
+        <div class="status-list">
+            <div class="status-row">
+                <span class="status-label">Status</span>
+                <span class="status-value {% if model_loaded %}status-ok{% else %}status-err{% endif %}">
+                    {{ "Loaded" if model_loaded else "Not loaded" }}
+                </span>
+            </div>
+            <div class="status-row">
+                <span class="status-label">Attack Threshold</span>
+                <span class="status-value">{{ "%.1f%%"|format(attack_threshold * 100) }}</span>
+            </div>
+            <div class="status-row">
+                <span class="status-label">Classification</span>
+                <span class="status-value">Binary (Normal / Attack)</span>
+            </div>
+        </div>
+        {% if model_error %}<p class="card-error">{{ model_error }}</p>{% endif %}
+
+        <div class="card-header" style="margin-top: 20px">
+            <p class="eyebrow">TOP FEATURES</p>
+        </div>
+        {% if top_features %}
+        <ol class="importance-list compact">
+            {% for f in top_features[:6] %}
+            <li>
+                <span class="importance-name">{{ f.name }}</span>
+                <span class="importance-track"><span class="importance-bar" style="width:{{ f.bar_width }}%"></span></span>
+                <span class="importance-value">{{ "%.3f"|format(f.importance) }}</span>
+            </li>
+            {% endfor %}
+        </ol>
+        <a class="small-link" href="{{ url_for('model_evaluation') }}">View all features →</a>
+        {% endif %}
+    </section>
+</div>
+
+<!-- Analysis history -->
+<section class="card" aria-labelledby="ai-hist-title">
+    <div class="card-header">
+        <p class="eyebrow">ANALYSIS HISTORY</p>
+        <h2 id="ai-hist-title">Previous Runs</h2>
+        <span class="card-badge">{{ analysis_history | length }} runs</span>
+    </div>
+    {% if analysis_history %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Filename</th>
+                    <th>Total Rows</th>
+                    <th>Attacks</th>
+                    <th>Normal</th>
+                    <th>Attack %</th>
+                    <th>Report</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for a in analysis_history %}
+                <tr>
+                    <td>{{ a.timestamp }}</td>
+                    <td class="td-file">{{ a.filename }}</td>
+                    <td>{{ "{:,}".format(a.total_records) }}</td>
+                    <td><span class="badge badge-attack">{{ "{:,}".format(a.attack_count) }}</span></td>
+                    <td><span class="badge badge-normal">{{ "{:,}".format(a.normal_count) }}</span></td>
+                    <td>
+                        {% if a.total_records > 0 %}
+                            {{ "%.1f%%"|format(a.attack_count / a.total_records * 100) }}
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        <a class="small-link" href="{{ url_for('analysis_report', analysis_id=a.id) }}">View</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No analyses yet. Upload a compatible CSV above to begin.</p>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

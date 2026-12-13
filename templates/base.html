@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}NIDS{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <!-- Chart.js from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    {% block head %}{% endblock %}
+</head>
+<body>
+<div class="app-layout">
+
+    <!-- ═══ SIDEBAR ═══ -->
+    <nav class="sidebar" id="sidebar" aria-label="Main navigation">
+        <div class="sidebar-brand">
+            <a href="{{ url_for('home') }}" class="brand-link">
+                <span class="brand-mark">N</span>
+                <span class="brand-name">NIDS<span class="brand-sub"> Security</span></span>
+            </a>
+        </div>
+
+        <ul class="nav-list" role="list">
+            <li>
+                <a href="{{ url_for('home') }}" class="nav-item {% if page == 'dashboard' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="currentColor" opacity=".9"/><rect x="9" y="1" width="6" height="6" rx="1.5" fill="currentColor" opacity=".9"/><rect x="1" y="9" width="6" height="6" rx="1.5" fill="currentColor" opacity=".9"/><rect x="9" y="9" width="6" height="6" rx="1.5" fill="currentColor" opacity=".9"/></svg>
+                    </span>
+                    Dashboard
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('threat_alerts') }}" class="nav-item {% if page == 'alerts' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2L14 13H2L8 2Z" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><line x1="8" y1="6" x2="8" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11" r=".75" fill="currentColor"/></svg>
+                    </span>
+                    Alerts
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('live_monitoring') }}" class="nav-item {% if page == 'live_monitoring' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" fill="none" opacity=".5"/></svg>
+                    </span>
+                    Traffic Monitor
+                    {% if monitor_running is defined and monitor_running %}<span class="nav-badge">●</span>{% endif %}
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('ai_detection') }}" class="nav-item {% if page == 'ai_detection' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 2L14 5.5V10.5L8 14L2 10.5V5.5L8 2Z" stroke="currentColor" stroke-width="1.4" fill="none"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>
+                    </span>
+                    Analysis
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('reports') }}" class="nav-item {% if page == 'reports' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 2h7l3 3v9H3V2Z" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M10 2v3h3" stroke="currentColor" stroke-width="1.2"/><line x1="5" y1="7" x2="11" y2="7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><line x1="5" y1="9.5" x2="11" y2="9.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    </span>
+                    Reports
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('detection_history') }}" class="nav-item {% if page == 'detection_history' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4" fill="none"/><line x1="5" y1="7" x2="11" y2="7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><line x1="5" y1="10" x2="9" y2="10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+                    </span>
+                    History
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('model_evaluation') }}" class="nav-item {% if page == 'model_evaluation' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4" fill="none"/><path d="M5 8.5l2 2 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    Model Eval
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('traffic_analysis') }}" class="nav-item {% if page == 'traffic_analysis' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><polyline points="2,12 6,7 9,9 14,4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>
+                    </span>
+                    Traffic Analysis
+                </a>
+            </li>
+            <li>
+                <a href="{{ url_for('mitre_attack') }}" class="nav-item {% if page == 'mitre_attack' %}active{% endif %}">
+                    <span class="nav-icon">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 1L10.5 6H15L11 9.5L12.5 15L8 11.5L3.5 15L5 9.5L1 6H5.5L8 1Z" stroke="currentColor" stroke-width="1.3" fill="none" stroke-linejoin="round"/></svg>
+                    </span>
+                    MITRE ATT&amp;CK
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-status">
+            <span class="sidebar-status-dot"></span>
+            System operational
+        </div>
+    </nav>
+
+    <!-- ═══ MAIN ═══ -->
+    <div class="main-wrap">
+        <header class="topbar">
+            <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+
+            <div class="topbar-title">{% block topbar_title %}Network Intrusion Detection System{% endblock %}</div>
+
+            <div class="topbar-right">
+                {% if model_loaded is defined %}
+                <span class="model-badge {% if model_loaded %}is-ready{% else %}is-error{% endif %}">
+                    <span class="badge-dot"></span>
+                    {{ "Model Online" if model_loaded else "Model Offline" }}
+                </span>
+                {% endif %}
+
+                <a href="{{ url_for('reports') }}" class="btn-export">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 12h10M8 3v7M5 7l3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Export Report
+                </a>
+
+                <div class="topbar-user">
+                    <div class="user-avatar">A</div>
+                    <span class="user-name">Admin</span>
+                </div>
+            </div>
+        </header>
+
+        <main class="page-content">
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="page-footer">
+            <span>AI Network Intrusion Detection System</span>
+            <span>Predictions are model estimates — not confirmed security incidents</span>
+        </footer>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

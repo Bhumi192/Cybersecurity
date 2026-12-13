@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+{% block title %}Live Monitoring — NEXUS Security{% endblock %}
+{% block topbar_title %}Live Network Monitoring{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">REAL-TIME CAPTURE</p>
+        <h1>Live Network Monitoring</h1>
+        <p class="intro">Capture and classify live TCP, UDP, and ICMP traffic from your network interface.</p>
+    </div>
+    <div id="monitor-status-badge" class="model-badge {% if monitor_running %}is-ready{% else %}is-error{% endif %}">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span id="monitor-status-text">{{ "MONITORING ACTIVE" if monitor_running else "MONITOR IDLE" }}</span>
+    </div>
+</section>
+
+{% if not scapy_available %}
+<div class="notice notice-error">
+    <strong>scapy is not installed.</strong> Live capture requires scapy and WinPcap/Npcap on Windows.
+    Install with: <code>pip install scapy</code>
+</div>
+{% endif %}
+
+{% if not model_loaded %}
+<div class="notice notice-error">
+    <strong>No detection model loaded.</strong> Train a model first with <code>python train_model.py</code>.
+</div>
+{% endif %}
+
+<!-- Control panel -->
+<div class="two-col-grid">
+    <section class="card" aria-labelledby="ctrl-title">
+        <div class="card-header">
+            <p class="eyebrow">CAPTURE CONTROL</p>
+            <h2 id="ctrl-title">Start / Stop Monitor</h2>
+        </div>
+        <form id="monitor-form" class="monitor-form">
+            <label class="form-label" for="iface-select">Network Interface</label>
+            <select id="iface-select" name="interface" class="form-select">
+                {% if interfaces %}
+                    {% for iface in interfaces %}
+                    <option value="{{ iface.id }}" {% if iface.id == default_interface %}selected{% endif %}>
+                        {{ iface.name }}{% if iface.description %} — {{ iface.description[:50] }}{% endif %}
+                    </option>
+                    {% endfor %}
+                {% else %}
+                <option value="">Default interface</option>
+                {% endif %}
+            </select>
+            <div class="btn-row">
+                <button type="button" id="start-btn" class="btn btn-primary"
+                        {% if monitor_running or not scapy_available or not model_loaded %}disabled{% endif %}>
+                    ▶ Start Monitoring
+                </button>
+                <button type="button" id="stop-btn" class="btn btn-danger"
+                        {% if not monitor_running %}disabled{% endif %}>
+                    ■ Stop Monitoring
+                </button>
+            </div>
+        </form>
+        <div id="monitor-message" class="notice" style="display:none"></div>
+    </section>
+
+    <section class="card" aria-labelledby="live-stats-title">
+        <div class="card-header">
+            <p class="eyebrow">CAPTURE STATISTICS</p>
+            <h2 id="live-stats-title">Session Stats</h2>
+        </div>
+        <div class="stats-grid two-col" id="live-stats">
+            <article class="stat-card">
+                <p class="stat-label">Packets Captured</p>
+                <p class="stat-value" id="stat-packets">
+                    {{ monitor_stats.packets_captured if monitor_stats else "—" }}
+                </p>
+            </article>
+            <article class="stat-card">
+                <p class="stat-label">Flows Classified</p>
+                <p class="stat-value" id="stat-flows">
+                    {{ monitor_stats.flows_classified if monitor_stats else "—" }}
+                </p>
+            </article>
+            <article class="stat-card stat-card--attack">
+                <p class="stat-label">Attacks Detected</p>
+                <p class="stat-value text-attack" id="stat-attacks">
+                    {{ monitor_stats.attacks_detected if monitor_stats else "—" }}
+                </p>
+            </article>
+            <article class="stat-card">
+                <p class="stat-label">Last 5 min flows</p>
+                <p class="stat-value" id="stat-recent">
+                    {{ live_summary.get('total', 0) if live_summary else "—" }}
+                </p>
+            </article>
+        </div>
+        {% if live_summary %}
+        <div class="proto-row">
+            <span class="proto-pill tcp">TCP {{ live_summary.get('tcp', 0) }}</span>
+            <span class="proto-pill udp">UDP {{ live_summary.get('udp', 0) }}</span>
+            <span class="proto-pill icmp">ICMP {{ live_summary.get('icmp', 0) }}</span>
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+<!-- Live flow table -->
+<section class="card" aria-labelledby="flows-title">
+    <div class="card-header">
+        <p class="eyebrow">LIVE TRAFFIC FEED</p>
+        <h2 id="flows-title">Recent Classified Flows</h2>
+        <span class="card-badge" id="flow-count">{{ recent_flows | length }} flows</span>
+    </div>
+    <div class="table-wrap" id="live-flow-table">
+        {% if recent_flows %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Source</th>
+                    <th>Destination</th>
+                    <th>Proto</th>
+                    <th>Pkts</th>
+                    <th>Prediction</th>
+                    <th>Confidence</th>
+                    <th>Explain</th>
+                </tr>
+            </thead>
+            <tbody id="flow-tbody">
+                {% for f in recent_flows %}
+                <tr class="{% if f.predicted_label == 'Attack' %}row-attack{% endif %}">
+                    <td>{{ f.timestamp }}</td>
+                    <td>{{ f.src_ip }}:{{ f.src_port }}</td>
+                    <td>{{ f.dst_ip }}:{{ f.dst_port }}</td>
+                    <td><span class="proto-pill {{ f.protocol | lower }}">{{ f.protocol }}</span></td>
+                    <td>{{ f.packet_count }}</td>
+                    <td>
+                        <span class="prediction {{ 'prediction-attack' if f.predicted_label == 'Attack' else 'prediction-normal' }}">
+                            {{ f.predicted_label }}
+                        </span>
+                    </td>
+                    <td>{{ "%.1f%%"|format(f.confidence * 100) if f.confidence else "—" }}</td>
+                    <td>
+                        <button class="btn-explain"
+                                data-flow-id="{{ f.id }}"
+                                data-src="{{ f.src_ip }}:{{ f.src_port }}"
+                                data-dst="{{ f.dst_ip }}:{{ f.dst_port }}"
+                                data-proto="{{ f.protocol }}"
+                                data-pkts="{{ f.packet_count }}"
+                                data-label="{{ f.predicted_label }}"
+                                data-conf="{{ f.confidence or 0 }}"
+                                title="Explain this flow">
+                            🔍 Explain
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="empty-state" id="flows-empty">
+            <p>No live flows captured yet. Start monitoring to see traffic here.</p>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+<!-- ═══════════════════════════════════════════════════════════
+     THREAT EXPLANATION MODAL
+     ═══════════════════════════════════════════════════════════ -->
+<div id="explain-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title" style="display:none">
+    <div class="modal-box">
+
+        <!-- Header -->
+        <div class="modal-header" id="modal-header-bar">
+            <div class="modal-header-left">
+                <span class="modal-risk-badge" id="modal-risk-badge">—</span>
+                <div>
+                    <h2 class="modal-title" id="modal-title">Threat Analysis</h2>
+                    <p class="modal-subtitle" id="modal-subtitle"></p>
+                </div>
+            </div>
+            <button class="modal-close" id="modal-close" aria-label="Close">✕</button>
+        </div>
+
+        <!-- Flow summary strip -->
+        <div class="modal-flow-strip" id="modal-flow-strip">
+            <div class="flow-strip-item"><span class="flow-strip-label">Source</span><span class="flow-strip-val" id="ms-src">—</span></div>
+            <div class="flow-strip-sep">→</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Destination</span><span class="flow-strip-val" id="ms-dst">—</span></div>
+            <div class="flow-strip-sep">|</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Protocol</span><span class="flow-strip-val" id="ms-proto">—</span></div>
+            <div class="flow-strip-sep">|</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Service</span><span class="flow-strip-val" id="ms-service">—</span></div>
+            <div class="flow-strip-sep">|</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Packets</span><span class="flow-strip-val" id="ms-packets">—</span></div>
+            <div class="flow-strip-sep">|</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Duration</span><span class="flow-strip-val" id="ms-duration">—</span></div>
+            <div class="flow-strip-sep">|</div>
+            <div class="flow-strip-item"><span class="flow-strip-label">Confidence</span><span class="flow-strip-val" id="ms-confidence">—</span></div>
+        </div>
+
+        <!-- Loading state -->
+        <div id="modal-loading" class="modal-loading">
+            <div class="modal-spinner"></div>
+            <span>Analyzing flow…</span>
+        </div>
+
+        <!-- Error state -->
+        <div id="modal-error" class="modal-error" style="display:none"></div>
+
+        <!-- Content -->
+        <div id="modal-content" style="display:none">
+
+            <!-- 4 panels -->
+            <div class="modal-panels">
+
+                <!-- Why flagged -->
+                <div class="modal-panel panel-why">
+                    <div class="modal-panel-header">
+                        <span class="panel-icon">🔍</span>
+                        <h3>Why It Was Flagged</h3>
+                    </div>
+                    <ul class="modal-list" id="modal-why"></ul>
+                </div>
+
+                <!-- Evidence -->
+                <div class="modal-panel panel-evidence">
+                    <div class="modal-panel-header">
+                        <span class="panel-icon">📊</span>
+                        <h3>Evidence Summary</h3>
+                    </div>
+                    <ul class="modal-list evidence-list" id="modal-evidence"></ul>
+                </div>
+
+                <!-- Impact -->
+                <div class="modal-panel panel-impact">
+                    <div class="modal-panel-header">
+                        <span class="panel-icon">⚠️</span>
+                        <h3>Possible Impact</h3>
+                    </div>
+                    <ul class="modal-list impact-list" id="modal-impact"></ul>
+                </div>
+
+                <!-- Actions -->
+                <div class="modal-panel panel-actions">
+                    <div class="modal-panel-header">
+                        <span class="panel-icon">🛡️</span>
+                        <h3>Recommended Actions</h3>
+                    </div>
+                    <ol class="modal-list action-list" id="modal-actions"></ol>
+                </div>
+
+            </div><!-- /.modal-panels -->
+
+            <!-- Indicators strip (optional) -->
+            <div id="modal-indicators-wrap" class="modal-indicators-wrap" style="display:none">
+                <p class="modal-section-label">Attack Indicators</p>
+                <div class="modal-indicators" id="modal-indicators"></div>
+            </div>
+
+        </div><!-- /#modal-content -->
+
+    </div><!-- /.modal-box -->
+</div><!-- /#explain-modal -->
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/live_monitor.js') }}"></script>
+{% endblock %}

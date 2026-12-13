@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Detection History — NEXUS Security{% endblock %}
+{% block topbar_title %}Detection History{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">DETECTION RECORDS</p>
+        <h1>Detection History</h1>
+        <p class="intro">Browse all stored predictions from CSV analyses. Filter by label or attack category.</p>
+    </div>
+</section>
+
+<!-- Filter bar -->
+<div class="filter-bar">
+    <form method="get" action="{{ url_for('detection_history') }}" class="filter-form">
+        <span class="filter-label">Filter:</span>
+        <select name="label" class="form-select-sm">
+            <option value="" {% if not label_filter %}selected{% endif %}>All Labels</option>
+            <option value="Attack" {% if label_filter == 'Attack' %}selected{% endif %}>Attack</option>
+            <option value="Normal" {% if label_filter == 'Normal' %}selected{% endif %}>Normal</option>
+        </select>
+        {% if supported_categories %}
+        <select name="category" class="form-select-sm">
+            <option value="" {% if not category_filter %}selected{% endif %}>All Categories</option>
+            {% for cat in supported_categories %}
+            <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+        <button type="submit" class="btn btn-outline btn-sm">Apply</button>
+        {% if label_filter or category_filter %}
+        <a class="btn btn-sm" href="{{ url_for('detection_history') }}">Clear</a>
+        {% endif %}
+    </form>
+    <span class="result-count">{{ total }} result{{ "" if total == 1 else "s" }}</span>
+</div>
+
+<section class="card" aria-labelledby="hist-tbl-title">
+    <div class="card-header">
+        <p class="eyebrow">PREDICTION LOG</p>
+        <h2 id="hist-tbl-title">
+            {% if label_filter or category_filter %}Filtered{% else %}All{% endif %} Detections
+        </h2>
+        <span class="card-badge">showing up to 100</span>
+    </div>
+
+    {% if detections %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Time</th>
+                    <th>Source File</th>
+                    <th>Prediction</th>
+                    <th>Confidence</th>
+                    <th>Actual Label</th>
+                    <th>Category</th>
+                    <th>Analysis</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for det in detections %}
+                <tr>
+                    <td class="td-id">#{{ det.id }}</td>
+                    <td>{{ det.timestamp }}</td>
+                    <td class="td-file">{{ det.filename or "—" }}</td>
+                    <td>
+                        <span class="prediction {{ 'prediction-attack' if det.predicted_label == 'Attack' else 'prediction-normal' }}">
+                            {{ det.predicted_label }}
+                        </span>
+                    </td>
+                    <td>{{ "%.1f%%"|format(det.confidence * 100) if det.confidence is not none else "—" }}</td>
+                    <td>
+                        {% if det.actual_label %}
+                            <span class="prediction {{ 'prediction-attack' if det.actual_label == 'Attack' else 'prediction-normal' }}">
+                                {{ det.actual_label }}
+                            </span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if det.attack_category %}<span class="cat-tag">{{ det.attack_category }}</span>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if det.analysis_session_id %}
+                        <a class="small-link" href="{{ url_for('analysis_report', analysis_id=det.analysis_session_id) }}">#{{ det.analysis_session_id }}</a>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>No detections found{% if label_filter or category_filter %} for the selected filters{% endif %}.</p>
+        <a class="btn btn-outline" href="{{ url_for('ai_detection') }}">Run an Analysis →</a>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Report #{{ report.id }} — NEXUS Security{% endblock %}
+{% block topbar_title %}Report Viewer{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">SECURITY REPORT #{{ report.id }}</p>
+        <h1>{{ report.title }}</h1>
+        <p class="intro">Generated {{ report.timestamp }} by {{ report.generated_by }}</p>
+    </div>
+    <div class="btn-row">
+        <a class="btn btn-outline" href="{{ url_for('export_report_json', report_id=report.id) }}">↓ Export JSON</a>
+        <a class="btn btn-outline" href="{{ url_for('reports') }}">← All Reports</a>
+    </div>
+</section>
+
+{% set c = report.content %}
+
+{% if report.report_type == 'summary' %}
+
+<!-- Summary Report -->
+<div class="stats-grid four-col">
+    <article class="stat-card">
+        <p class="stat-label">Analysis Sessions</p>
+        <p class="stat-value">{{ c.get('analysis_sessions', 0) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Total Detections</p>
+        <p class="stat-value">{{ "{:,}".format(c.get('total_detections', 0)) }}</p>
+    </article>
+    <article class="stat-card stat-card--attack">
+        <p class="stat-label">Total Attacks</p>
+        <p class="stat-value text-attack">{{ "{:,}".format(c.get('total_attacks', 0)) }}</p>
+    </article>
+    <article class="stat-card">
+        <p class="stat-label">Open Alerts</p>
+        <p class="stat-value">{{ c.get('open_alerts', 0) }}</p>
+    </article>
+</div>
+
+<div class="two-col-grid">
+    <section class="card" aria-labelledby="sum-alerts-title">
+        <div class="card-header">
+            <p class="eyebrow">ALERT SUMMARY</p>
+            <h2 id="sum-alerts-title">Alert Counts</h2>
+        </div>
+        <div class="status-list">
+            {% set ac = c.get('alert_counts', {}) %}
+            <div class="status-row"><span class="status-label">Open</span><span class="status-value text-attack">{{ ac.get('open', 0) }}</span></div>
+            <div class="status-row"><span class="status-label">Acknowledged</span><span class="status-value">{{ ac.get('acknowledged', 0) }}</span></div>
+            <div class="status-row"><span class="status-label">Resolved</span><span class="status-value status-ok">{{ ac.get('resolved', 0) }}</span></div>
+            <div class="status-row"><span class="status-label">Critical</span><span class="status-value text-attack">{{ ac.get('critical', 0) }}</span></div>
+            <div class="status-row"><span class="status-label">High</span><span class="status-value">{{ ac.get('high', 0) }}</span></div>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="sum-cat-title">
+        <div class="card-header">
+            <p class="eyebrow">ATTACK CATEGORIES</p>
+            <h2 id="sum-cat-title">Top Categories</h2>
+        </div>
+        {% set cats = c.get('category_breakdown', []) %}
+        {% if cats %}
+        <div class="category-chart">
+            {% set max_c = cats[0].total if cats else 1 %}
+            {% for item in cats %}
+            <div class="cat-row">
+                <span class="cat-name">{{ item.category }}</span>
+                <div class="cat-bar-wrap"><div class="cat-bar" style="width:{{ (item.total/max_c*100)|round(1) }}%"></div></div>
+                <span class="cat-count">{{ "{:,}".format(item.total) }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}<div class="empty-state"><p>No attack categories recorded.</p></div>{% endif %}
+    </section>
+</div>
+
+<section class="card" aria-labelledby="sum-live-title">
+    <div class="card-header">
+        <p class="eyebrow">LIVE CAPTURE</p>
+        <h2 id="sum-live-title">Live Traffic Summary</h2>
+    </div>
+    {% set ls = c.get('live_summary', {}) %}
+    <div class="stats-grid four-col">
+        <article class="stat-card"><p class="stat-label">Total Flows</p><p class="stat-value">{{ ls.get('total', 0) }}</p></article>
+        <article class="stat-card stat-card--attack"><p class="stat-label">Attack Flows</p><p class="stat-value text-attack">{{ ls.get('attacks', 0) }}</p></article>
+        <article class="stat-card"><p class="stat-label">Normal Flows</p><p class="stat-value">{{ ls.get('normal', 0) }}</p></article>
+        <article class="stat-card"><p class="stat-label">TCP Flows</p><p class="stat-value">{{ ls.get('tcp', 0) }}</p></article>
+    </div>
+</section>
+
+{% elif report.report_type == 'analysis' %}
+
+<!-- Analysis Report -->
+{% set session = c.get('session', {}) %}
+{% set metrics = c.get('metrics', {}) %}
+{% set categories = c.get('categories', []) %}
+
+<div class="stats-grid four-col">
+    <article class="stat-card"><p class="stat-label">Total Rows</p><p class="stat-value">{{ "{:,}".format(session.get('total_records', 0)) }}</p></article>
+    <article class="stat-card stat-card--attack"><p class="stat-label">Attacks</p><p class="stat-value text-attack">{{ "{:,}".format(session.get('attack_count', 0)) }}</p></article>
+    <article class="stat-card"><p class="stat-label">Normal</p><p class="stat-value">{{ "{:,}".format(session.get('normal_count', 0)) }}</p></article>
+    <article class="stat-card"><p class="stat-label">Accuracy</p>
+        <p class="stat-value">{{ "%.1f%%"|format(metrics.get('accuracy', 0) * 100) if metrics.get('accuracy') else "N/A" }}</p>
+    </article>
+</div>
+
+{% if metrics.get('labeled_count', 0) > 0 %}
+<section class="card" aria-labelledby="rpt-metrics-title">
+    <div class="card-header"><p class="eyebrow">EVALUATION METRICS</p><h2 id="rpt-metrics-title">Model Performance</h2></div>
+    <div class="stats-grid four-col">
+        <article class="stat-card"><p class="stat-label">Precision</p><p class="stat-value">{{ "%.2f%%"|format(metrics.get('precision', 0) * 100) if metrics.get('precision') is not none else "N/A" }}</p></article>
+        <article class="stat-card"><p class="stat-label">Recall</p><p class="stat-value">{{ "%.2f%%"|format(metrics.get('recall', 0) * 100) if metrics.get('recall') is not none else "N/A" }}</p></article>
+        <article class="stat-card"><p class="stat-label">F1 Score</p><p class="stat-value">{{ "%.2f%%"|format(metrics.get('f1_score', 0) * 100) if metrics.get('f1_score') is not none else "N/A" }}</p></article>
+        <article class="stat-card"><p class="stat-label">Labeled Rows</p><p class="stat-value">{{ "{:,}".format(metrics.get('labeled_count', 0)) }}</p></article>
+    </div>
+</section>
+{% endif %}
+
+{% if categories %}
+<section class="card" aria-labelledby="rpt-cat-title">
+    <div class="card-header"><p class="eyebrow">ATTACK BREAKDOWN</p><h2 id="rpt-cat-title">Categories</h2></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Category</th><th>Count</th></tr></thead>
+            <tbody>
+                {% for cat in categories %}
+                <tr><td><span class="cat-tag">{{ cat.category }}</span></td><td>{{ "{:,}".format(cat.total) }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% else %}
+<!-- Generic JSON dump for other report types -->
+<section class="card">
+    <div class="card-header"><p class="eyebrow">REPORT DATA</p><h2>Raw Content</h2></div>
+    <pre class="code-block">{{ report.content_json }}</pre>
+</section>
+{% endif %}
+{% endblock %}
